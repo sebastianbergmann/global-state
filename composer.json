@@ -29,7 +29,7 @@
     },
     "require-dev": {
         "ext-dom": "*",
-        "phpunit/phpunit": "^13.5.2"
+        "phpunit/phpunit": "^13.5.4"
     },
     "autoload": {
         "classmap": [
