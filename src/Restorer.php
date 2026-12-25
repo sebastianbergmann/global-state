@@ -12,7 +12,6 @@ namespace SebastianBergmann\GlobalState;
 use function array_diff;
 use function array_key_exists;
 use function array_keys;
-use function array_merge;
 use function assert;
 use function class_exists;
 use function in_array;
@@ -98,11 +97,9 @@ final class Restorer
 
         if (isset($GLOBALS[$superGlobalArray], $superGlobalVariables[$superGlobalArray]) &&
             is_array($GLOBALS[$superGlobalArray])) {
+            // array_merge() must not be used here because it renumbers integer keys
             $keys = array_keys(
-                array_merge(
-                    $GLOBALS[$superGlobalArray],
-                    $superGlobalVariables[$superGlobalArray],
-                ),
+                $GLOBALS[$superGlobalArray] + $superGlobalVariables[$superGlobalArray],
             );
 
             foreach ($keys as $key) {

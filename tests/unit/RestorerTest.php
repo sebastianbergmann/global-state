@@ -77,6 +77,23 @@ final class RestorerTest extends TestCase
         $this->assertEquals(0, $_GET['varGet']);
     }
 
+    public function testRestoresSuperGlobalArrayWithIntegerKeys(): void
+    {
+        $_POST = [5 => 'original', 6 => 'removed'];
+
+        $snapshot = new Snapshot(null, true, false, false, false, false, false, false, false, false);
+
+        $_POST = [5 => 'changed', 7 => 'added'];
+
+        $restorer = new Restorer;
+        $restorer->restoreGlobalVariables($snapshot);
+
+        $restored = $_POST;
+        $_POST    = [];
+
+        $this->assertSame([5 => 'original', 6 => 'removed'], $restored);
+    }
+
     public function testRestoresStaticProperties(): void
     {
         ClassWithPublicStaticProperty::$property = 'original';
