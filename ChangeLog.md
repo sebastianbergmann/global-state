@@ -8,6 +8,7 @@ All notable changes in `sebastian/global-state` are documented in this file usin
 
 * `Restorer::restoreGlobalVariables()` did not restore elements with integer keys of super-global arrays
 * `Snapshot` could not be created when a global variable with an integer name, `$GLOBALS[5]` for instance, existed
+* `Restorer::restoreGlobalVariables()` did not restore global variables that were unset after the snapshot was taken
 
 ## [8.0.4] - 2026-12-25
 
