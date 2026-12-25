@@ -9,18 +9,24 @@
  */
 namespace SebastianBergmann\GlobalState;
 
+use function array_fill_keys;
+use function array_keys;
 use function class_alias;
 use function class_exists;
 use function get_declared_classes;
+use function ksort;
 use function str_starts_with;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use SebastianBergmann\GlobalState\TestFixture\ChildClassLoadedAfterSnapshot;
 use SebastianBergmann\GlobalState\TestFixture\ClassLoadedAfterSnapshot;
+use SebastianBergmann\GlobalState\TestFixture\ClassWithInstancePropertyLoadedAfterSnapshot;
 use SebastianBergmann\GlobalState\TestFixture\ClassWithoutDefaultValueLoadedAfterSnapshot;
 use SebastianBergmann\GlobalState\TestFixture\ClassWithPublicStaticProperty;
+use SebastianBergmann\GlobalState\TestFixture\ExcludedClassLoadedAfterSnapshot;
 use SebastianBergmann\GlobalState\TestFixture\ParentClassWithStaticProperties;
 
 #[CoversClass(Restorer::class)]
@@ -28,6 +34,55 @@ use SebastianBergmann\GlobalState\TestFixture\ParentClassWithStaticProperties;
 #[UsesClass(Snapshot::class)]
 final class RestorerTest extends TestCase
 {
+    /**
+     * @return non-empty-array<non-empty-string, array{array<string, mixed>, array<string, mixed>, array<string, mixed>}>
+     */
+    public static function globalVariablesProvider(): array
+    {
+        return [
+            'no global variables' => [
+                [],
+                [],
+                [],
+            ],
+            'global variable that was changed' => [
+                ['variable' => 'original'],
+                ['variable' => 'original'],
+                ['variable' => 'changed'],
+            ],
+            'global variable that was added' => [
+                [],
+                [],
+                ['variable' => 'added'],
+            ],
+            'global variable that is excluded' => [
+                ['excluded' => 'changed'],
+                ['excluded' => 'original'],
+                ['excluded' => 'changed'],
+            ],
+            'global variable named GLOBALS' => [
+                ['GLOBALS' => 'changed'],
+                ['GLOBALS' => 'original'],
+                ['GLOBALS' => 'changed'],
+            ],
+            'element of super-global array that was changed' => [
+                ['_GET' => ['key' => 'original']],
+                ['_GET' => ['key' => 'original']],
+                ['_GET' => ['key' => 'changed']],
+            ],
+            'element of super-global array that was added' => [
+                ['_GET' => []],
+                ['_GET' => []],
+                ['_GET' => ['key' => 'added']],
+            ],
+            'element of super-global array that was removed' => [
+                ['_GET' => ['key' => 'original']],
+                ['_GET' => ['key' => 'original']],
+                ['_GET' => []],
+            ],
+        ];
+    }
+
     public static function setUpBeforeClass(): void
     {
         $GLOBALS['varBool'] = false;
@@ -116,6 +171,43 @@ final class RestorerTest extends TestCase
 
         $this->assertSame(['key' => 'original'], $restoredCookie);
         $this->assertSame(['key' => 'original'], $restoredPost);
+    }
+
+    /**
+     * @param array<string, mixed> $expected
+     * @param array<string, mixed> $before
+     * @param array<string, mixed> $after
+     */
+    #[DataProvider('globalVariablesProvider')]
+    public function testRestoresGlobalVariables(array $expected, array $before, array $after): void
+    {
+        $excludeList = new ExcludeList;
+        $excludeList->addGlobalVariable('excluded');
+
+        $backup = $GLOBALS;
+
+        try {
+            $this->replaceGlobalVariables($before);
+
+            $snapshot = new Snapshot($excludeList, true, false, false, false, false, false, false, false, false);
+
+            $this->replaceGlobalVariables($after);
+
+            $restorer = new Restorer;
+            $restorer->restoreGlobalVariables($snapshot);
+
+            $actual = $GLOBALS;
+        } finally {
+            $this->replaceGlobalVariables($backup);
+        }
+
+        // All super-global arrays exist after they were restored
+        $expected += array_fill_keys($snapshot->superGlobalArrays(), []);
+
+        ksort($expected);
+        ksort($actual);
+
+        $this->assertSame($expected, $actual);
     }
 
     public function testRestoresSuperGlobalArrayWithIntegerKeys(): void
@@ -209,10 +301,57 @@ final class RestorerTest extends TestCase
         $this->assertSame('changed', ClassWithoutDefaultValueLoadedAfterSnapshot::$property);
     }
 
-    private function snapshotStaticPropertiesOfFixtures(): Snapshot
+    public function testDoesNotResetInstancePropertyOfClassThatIsLoadedAfterSnapshotWasTaken(): void
     {
-        $excludeList = new ExcludeList;
+        $this->assertFalse(class_exists(ClassWithInstancePropertyLoadedAfterSnapshot::class, false));
 
+        $snapshot = $this->snapshotStaticPropertiesOfFixtures();
+
+        $object = new ClassWithInstancePropertyLoadedAfterSnapshot;
+
+        $object->instance                                     = 'changed';
+        ClassWithInstancePropertyLoadedAfterSnapshot::$static = 'changed';
+
+        $restorer = new Restorer;
+        $restorer->restoreStaticProperties($snapshot);
+
+        $this->assertSame('changed', $object->instance);
+        $this->assertSame('default', ClassWithInstancePropertyLoadedAfterSnapshot::$static);
+    }
+
+    public function testDoesNotResetExcludedStaticPropertyOfClassThatIsLoadedAfterSnapshotWasTaken(): void
+    {
+        $this->assertFalse(class_exists(ExcludedClassLoadedAfterSnapshot::class, false));
+
+        $excludeList = new ExcludeList;
+        $excludeList->addStaticProperty(ExcludedClassLoadedAfterSnapshot::class, 'property');
+
+        $snapshot = $this->snapshotStaticPropertiesOfFixtures($excludeList);
+
+        ExcludedClassLoadedAfterSnapshot::$property = 'changed';
+
+        $restorer = new Restorer;
+        $restorer->restoreStaticProperties($snapshot);
+
+        $this->assertSame('changed', ExcludedClassLoadedAfterSnapshot::$property);
+    }
+
+    /**
+     * @param array<mixed> $globalVariables
+     */
+    private function replaceGlobalVariables(array $globalVariables): void
+    {
+        foreach (array_keys($GLOBALS) as $key) {
+            unset($GLOBALS[$key]);
+        }
+
+        foreach ($globalVariables as $key => $value) {
+            $GLOBALS[$key] = $value;
+        }
+    }
+
+    private function snapshotStaticPropertiesOfFixtures(ExcludeList $excludeList = new ExcludeList): Snapshot
+    {
         foreach (get_declared_classes() as $className) {
             if (!str_starts_with($className, 'SebastianBergmann\GlobalState\TestFixture\\')) {
                 $excludeList->addClass($className);

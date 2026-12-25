@@ -9,6 +9,7 @@
  */
 namespace SebastianBergmann\GlobalState;
 
+use function array_keys;
 use function class_alias;
 use function fclose;
 use function fopen;
@@ -17,6 +18,7 @@ use function spl_autoload_call;
 use ArrayObject;
 use Countable;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use SebastianBergmann\GlobalState\TestFixture\ChildClassWithStaticProperties;
@@ -34,6 +36,58 @@ use stdClass;
 final class SnapshotTest extends TestCase
 {
     private ExcludeList $excludeList;
+
+    /**
+     * @return non-empty-array<non-empty-string, array{mixed}>
+     */
+    public static function valueThatCanBeSerializedProvider(): array
+    {
+        $object           = new stdClass;
+        $object->scalar   = 'value';
+        $object->array    = ['value'];
+        $object->object   = new stdClass;
+        $object->circular = $object;
+
+        return [
+            'scalar'                                   => ['value'],
+            'null'                                     => [null],
+            'empty array'                              => [[]],
+            'array with scalar'                        => [['value']],
+            'nested array with scalar'                 => [[['value']]],
+            'object without properties'                => [new stdClass],
+            'object with properties'                   => [$object],
+            'object with property that holds a scalar' => [(object) ['property' => 'value']],
+            'object with property that holds an array' => [(object) ['property' => ['value']]],
+            'array with object'                        => [[new stdClass]],
+        ];
+    }
+
+    /**
+     * @return non-empty-array<non-empty-string, array{mixed}>
+     */
+    public static function valueThatCannotBeSerializedProvider(): array
+    {
+        $resource = fopen('php://memory', 'r');
+
+        $anonymousClass = new class
+        {
+        };
+
+        $closure = static function (): void
+        {
+        };
+
+        return [
+            'resource'                                                  => [$resource],
+            'array with resource'                                       => [[$resource]],
+            'object with property that holds a resource'                => [(object) ['property' => $resource]],
+            'object of anonymous class'                                 => [$anonymousClass],
+            'array with object of anonymous class'                      => [[$anonymousClass]],
+            'object with property that holds object of anonymous class' => [(object) ['property' => $anonymousClass]],
+            'closure'                                                   => [$closure],
+            'array with closure'                                        => [[$closure]],
+        ];
+    }
 
     protected function setUp(): void
     {
@@ -171,6 +225,96 @@ final class SnapshotTest extends TestCase
         );
 
         $this->assertSame($this->excludeList, $snapshot->excludeList());
+    }
+
+    public function testUsesEmptyExcludeListWhenNoneIsProvided(): void
+    {
+        $snapshot = new Snapshot(null, false, false, false, false, false, false, false, false, false);
+
+        $this->assertEquals(new ExcludeList, $snapshot->excludeList());
+    }
+
+    public function testNoGlobalVariables(): void
+    {
+        $this->assertSame([], $this->snapshotGlobalVariables([])->globalVariables());
+    }
+
+    #[DataProvider('valueThatCanBeSerializedProvider')]
+    public function testGlobalVariableWithValueThatCanBeSerializedIsIncluded(mixed $value): void
+    {
+        $this->assertEquals(
+            ['variable' => $value],
+            $this->snapshotGlobalVariables(['variable' => $value])->globalVariables(),
+        );
+    }
+
+    #[DataProvider('valueThatCannotBeSerializedProvider')]
+    public function testGlobalVariableWithValueThatCannotBeSerializedIsNotIncluded(mixed $value): void
+    {
+        $this->assertSame([], $this->snapshotGlobalVariables(['variable' => $value])->globalVariables());
+    }
+
+    public function testObjectInGlobalVariableIsCopied(): void
+    {
+        $object           = new stdClass;
+        $object->property = 'original';
+
+        $snapshot = $this->snapshotGlobalVariables(['variable' => $object]);
+
+        $object->property = 'changed';
+
+        $this->assertEquals(['variable' => (object) ['property' => 'original']], $snapshot->globalVariables());
+    }
+
+    public function testExcludedGlobalVariableIsNotIncluded(): void
+    {
+        $this->excludeList->addGlobalVariable('variable');
+
+        $this->assertSame([], $this->snapshotGlobalVariables(['variable' => 'value'])->globalVariables());
+    }
+
+    public function testGlobalVariableNamedGlobalsIsNotIncluded(): void
+    {
+        $this->assertSame([], $this->snapshotGlobalVariables(['GLOBALS' => 'value'])->globalVariables());
+    }
+
+    public function testSuperGlobalArrays(): void
+    {
+        $snapshot = $this->snapshotGlobalVariables(
+            [
+                '_GET'    => ['key' => 'value'],
+                '_POST'   => [],
+                '_COOKIE' => 'not an array',
+            ],
+        );
+
+        $this->assertSame([], $snapshot->globalVariables());
+
+        $this->assertSame(
+            [
+                '_ENV',
+                '_POST',
+                '_GET',
+                '_COOKIE',
+                '_SERVER',
+                '_FILES',
+                '_REQUEST',
+            ],
+            $snapshot->superGlobalArrays(),
+        );
+
+        $this->assertSame(
+            [
+                '_ENV'     => [],
+                '_POST'    => [],
+                '_GET'     => ['key' => 'value'],
+                '_COOKIE'  => [],
+                '_SERVER'  => [],
+                '_FILES'   => [],
+                '_REQUEST' => [],
+            ],
+            $snapshot->superGlobalVariables(),
+        );
     }
 
     public function testGlobalVariableWithIntegerName(): void
@@ -344,6 +488,36 @@ final class SnapshotTest extends TestCase
     {
         $snapshot = new Snapshot($this->excludeList, false, false, false, false, false, false, false, false, true);
         $this->assertContains(__FILE__, $snapshot->includedFiles());
+    }
+
+    /**
+     * @param array<string, mixed> $globalVariables
+     */
+    private function snapshotGlobalVariables(array $globalVariables): Snapshot
+    {
+        $backup = $GLOBALS;
+
+        try {
+            $this->replaceGlobalVariables($globalVariables);
+
+            return new Snapshot($this->excludeList, true, false, false, false, false, false, false, false, false);
+        } finally {
+            $this->replaceGlobalVariables($backup);
+        }
+    }
+
+    /**
+     * @param array<mixed> $globalVariables
+     */
+    private function replaceGlobalVariables(array $globalVariables): void
+    {
+        foreach (array_keys($GLOBALS) as $key) {
+            unset($GLOBALS[$key]);
+        }
+
+        foreach ($globalVariables as $key => $value) {
+            $GLOBALS[$key] = $value;
+        }
     }
 
     private function excludeAllLoadedClassesExceptClass(string $excludedClass): void
