@@ -9,6 +9,8 @@
  */
 namespace SebastianBergmann\GlobalState;
 
+use function get_declared_classes;
+use function str_starts_with;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -73,7 +75,7 @@ final class RestorerTest extends TestCase
     {
         ClassWithPublicStaticProperty::$property = 'original';
 
-        $snapshot = new Snapshot(null, false, true, false, false, false, false, false, false, false);
+        $snapshot = $this->snapshotStaticPropertiesOfFixtures();
 
         ClassWithPublicStaticProperty::$property = 'changed';
 
@@ -81,5 +83,18 @@ final class RestorerTest extends TestCase
         $restorer->restoreStaticProperties($snapshot);
 
         $this->assertSame('original', ClassWithPublicStaticProperty::$property);
+    }
+
+    private function snapshotStaticPropertiesOfFixtures(): Snapshot
+    {
+        $excludeList = new ExcludeList;
+
+        foreach (get_declared_classes() as $className) {
+            if (!str_starts_with($className, 'SebastianBergmann\GlobalState\TestFixture\\')) {
+                $excludeList->addClass($className);
+            }
+        }
+
+        return new Snapshot($excludeList, false, true, false, false, false, false, false, false, false);
     }
 }
