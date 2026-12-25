@@ -83,7 +83,7 @@ final class Restorer
                     continue;
                 }
 
-                if (!isset($defaults[$name])) {
+                if (!array_key_exists($name, $defaults)) {
                     continue;
                 }
 

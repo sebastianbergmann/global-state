@@ -8,6 +8,7 @@ All notable changes in `sebastian/global-state` are documented in this file usin
 
 * `Restorer::restoreStaticProperties()` reset static properties to their default value when a class that inherits them was loaded after the snapshot was taken
 * Excluded static properties were backed up and restored when a class that inherits them was loaded
+* `Restorer::restoreStaticProperties()` did not reset static properties with default value `null` of classes that were loaded after the snapshot was taken
 
 ## [8.0.3] - 2026-06-01
 

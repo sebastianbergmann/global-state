@@ -18,6 +18,8 @@ use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use SebastianBergmann\GlobalState\TestFixture\ChildClassLoadedAfterSnapshot;
+use SebastianBergmann\GlobalState\TestFixture\ClassLoadedAfterSnapshot;
+use SebastianBergmann\GlobalState\TestFixture\ClassWithoutDefaultValueLoadedAfterSnapshot;
 use SebastianBergmann\GlobalState\TestFixture\ClassWithPublicStaticProperty;
 use SebastianBergmann\GlobalState\TestFixture\ParentClassWithStaticProperties;
 
@@ -117,6 +119,36 @@ final class RestorerTest extends TestCase
         $restorer->restoreStaticProperties($snapshot);
 
         $this->assertSame('configured', ParentClassWithStaticProperties::$inherited);
+    }
+
+    public function testResetsStaticPropertiesOfClassThatIsLoadedAfterSnapshotWasTaken(): void
+    {
+        $this->assertFalse(class_exists(ClassLoadedAfterSnapshot::class, false));
+
+        $snapshot = $this->snapshotStaticPropertiesOfFixtures();
+
+        ClassLoadedAfterSnapshot::$string   = 'changed';
+        ClassLoadedAfterSnapshot::$nullable = 'changed';
+
+        $restorer = new Restorer;
+        $restorer->restoreStaticProperties($snapshot);
+
+        $this->assertSame('default', ClassLoadedAfterSnapshot::$string);
+        $this->assertNull(ClassLoadedAfterSnapshot::$nullable);
+    }
+
+    public function testDoesNotResetStaticPropertyWithoutDefaultValueOfClassThatIsLoadedAfterSnapshotWasTaken(): void
+    {
+        $this->assertFalse(class_exists(ClassWithoutDefaultValueLoadedAfterSnapshot::class, false));
+
+        $snapshot = $this->snapshotStaticPropertiesOfFixtures();
+
+        ClassWithoutDefaultValueLoadedAfterSnapshot::$property = 'changed';
+
+        $restorer = new Restorer;
+        $restorer->restoreStaticProperties($snapshot);
+
+        $this->assertSame('changed', ClassWithoutDefaultValueLoadedAfterSnapshot::$property);
     }
 
     private function snapshotStaticPropertiesOfFixtures(): Snapshot
