@@ -9,9 +9,10 @@
  */
 namespace SebastianBergmann\GlobalState;
 
+use function array_filter;
 use function array_keys;
 use function array_merge;
-use function array_reverse;
+use function array_values;
 use function assert;
 use function get_declared_classes;
 use function get_declared_interfaces;
@@ -256,32 +257,31 @@ final class Snapshot
 
     private function snapshotClasses(): void
     {
-        foreach (array_reverse(get_declared_classes()) as $className) {
-            $class = new ReflectionClass($className);
-
-            if (!$class->isUserDefined()) {
-                break;
-            }
-
-            $this->classes[] = $className;
-        }
-
-        $this->classes = array_reverse($this->classes);
+        $this->classes = $this->filterUserDefined(get_declared_classes());
     }
 
     private function snapshotInterfaces(): void
     {
-        foreach (array_reverse(get_declared_interfaces()) as $interfaceName) {
-            $class = new ReflectionClass($interfaceName);
+        $this->interfaces = $this->filterUserDefined(get_declared_interfaces());
+    }
 
-            if (!$class->isUserDefined()) {
-                break;
-            }
-
-            $this->interfaces[] = $interfaceName;
-        }
-
-        $this->interfaces = array_reverse($this->interfaces);
+    /**
+     * Aliases for internal classes and interfaces can be declared at any time:
+     * the names of internal classes and interfaces are not necessarily listed
+     * before the names of user-defined classes and interfaces.
+     *
+     * @param list<class-string> $names
+     *
+     * @return list<class-string>
+     */
+    private function filterUserDefined(array $names): array
+    {
+        return array_values(
+            array_filter(
+                $names,
+                static fn (string $name): bool => (new ReflectionClass($name))->isUserDefined(),
+            ),
+        );
     }
 
     private function snapshotGlobals(): void
