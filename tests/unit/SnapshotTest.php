@@ -9,8 +9,12 @@
  */
 namespace SebastianBergmann\GlobalState;
 
+use function class_alias;
+use function fclose;
+use function fopen;
 use function get_declared_classes;
 use function spl_autoload_call;
+use ArrayObject;
 use Countable;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -186,6 +190,32 @@ final class SnapshotTest extends TestCase
         $this->assertArrayNotHasKey(6, $snapshot->globalVariables());
     }
 
+    public function testGlobalVariablesWithClosedResourcesAreNotIncluded(): void
+    {
+        $resource = fopen('php://memory', 'r');
+
+        $this->assertIsResource($resource);
+
+        fclose($resource);
+
+        $object           = new stdClass;
+        $object->property = $resource;
+
+        $GLOBALS['closedResource']           = $resource;
+        $GLOBALS['arrayWithClosedResource']  = [$resource];
+        $GLOBALS['objectWithClosedResource'] = $object;
+
+        try {
+            $snapshot = new Snapshot($this->excludeList, true, false, false, false, false, false, false, false, false);
+        } finally {
+            unset($GLOBALS['closedResource'], $GLOBALS['arrayWithClosedResource'], $GLOBALS['objectWithClosedResource']);
+        }
+
+        $this->assertArrayNotHasKey('closedResource', $snapshot->globalVariables());
+        $this->assertArrayNotHasKey('arrayWithClosedResource', $snapshot->globalVariables());
+        $this->assertArrayNotHasKey('objectWithClosedResource', $snapshot->globalVariables());
+    }
+
     public function testConstants(): void
     {
         $snapshot = new Snapshot($this->excludeList, false, false, true, false, false, false, false, false, false);
@@ -225,6 +255,26 @@ final class SnapshotTest extends TestCase
 
         $this->assertContains(ExcludedInterface::class, $interfaces);
         $this->assertNotContains(Countable::class, $interfaces);
+    }
+
+    public function testClassesAndInterfacesThatWereDeclaredBeforeAliasForInternalClassOrInterfaceAreIncluded(): void
+    {
+        /**
+         * @noinspection PhpExpressionResultUnusedInspection
+         *
+         * @phpstan-ignore new.resultUnused
+         */
+        new ExcludedClass;
+
+        class_alias(ArrayObject::class, 'SebastianBergmann\GlobalState\TestFixture\AliasForInternalClass');
+        class_alias(Countable::class, 'SebastianBergmann\GlobalState\TestFixture\AliasForInternalInterface');
+
+        $snapshot = new Snapshot($this->excludeList, false, false, false, false, true, true, false, false, false);
+
+        $this->assertContains(ExcludedClass::class, $snapshot->classes());
+        $this->assertNotContains(ArrayObject::class, $snapshot->classes());
+        $this->assertContains(ExcludedInterface::class, $snapshot->interfaces());
+        $this->assertNotContains(Countable::class, $snapshot->interfaces());
     }
 
     public function testTraits(): void

@@ -9,9 +9,10 @@
  */
 namespace SebastianBergmann\GlobalState;
 
+use function array_filter;
 use function array_keys;
 use function array_merge;
-use function array_reverse;
+use function array_values;
 use function assert;
 use function get_declared_classes;
 use function get_declared_interfaces;
@@ -19,13 +20,14 @@ use function get_declared_traits;
 use function get_defined_constants;
 use function get_defined_functions;
 use function get_included_files;
+use function gettype;
 use function in_array;
 use function ini_get_all;
 use function is_array;
 use function is_object;
-use function is_resource;
 use function is_scalar;
 use function serialize;
+use function str_starts_with;
 use function unserialize;
 use ReflectionClass;
 use SebastianBergmann\ObjectReflector\ObjectReflector;
@@ -256,32 +258,31 @@ final class Snapshot
 
     private function snapshotClasses(): void
     {
-        foreach (array_reverse(get_declared_classes()) as $className) {
-            $class = new ReflectionClass($className);
-
-            if (!$class->isUserDefined()) {
-                break;
-            }
-
-            $this->classes[] = $className;
-        }
-
-        $this->classes = array_reverse($this->classes);
+        $this->classes = $this->filterUserDefined(get_declared_classes());
     }
 
     private function snapshotInterfaces(): void
     {
-        foreach (array_reverse(get_declared_interfaces()) as $interfaceName) {
-            $class = new ReflectionClass($interfaceName);
+        $this->interfaces = $this->filterUserDefined(get_declared_interfaces());
+    }
 
-            if (!$class->isUserDefined()) {
-                break;
-            }
-
-            $this->interfaces[] = $interfaceName;
-        }
-
-        $this->interfaces = array_reverse($this->interfaces);
+    /**
+     * Aliases for internal classes and interfaces can be declared at any time:
+     * the names of internal classes and interfaces are not necessarily listed
+     * before the names of user-defined classes and interfaces.
+     *
+     * @param list<class-string> $names
+     *
+     * @return list<class-string>
+     */
+    private function filterUserDefined(array $names): array
+    {
+        return array_values(
+            array_filter(
+                $names,
+                static fn (string $name): bool => (new ReflectionClass($name))->isUserDefined(),
+            ),
+        );
     }
 
     private function snapshotGlobals(): void
@@ -385,12 +386,12 @@ final class Snapshot
             return true;
         }
 
-        if (is_resource($variable)) {
+        if ($this->isResource($variable)) {
             return false;
         }
 
         foreach ($this->enumerateObjectsAndResources($variable) as $value) {
-            if (is_resource($value)) {
+            if ($this->isResource($value)) {
                 return false;
             }
 
@@ -413,6 +414,14 @@ final class Snapshot
     }
 
     /**
+     * is_resource() returns false for a resource that was closed.
+     */
+    private function isResource(mixed $variable): bool
+    {
+        return str_starts_with(gettype($variable), 'resource');
+    }
+
+    /**
      * @return array<mixed>
      */
     private function enumerateObjectsAndResources(mixed $variable, Context $processed = new Context): array
@@ -432,11 +441,11 @@ final class Snapshot
         if (is_array($variable)) {
             /** @phpstan-ignore foreach.nonIterable */
             foreach ($array as $element) {
-                if (!is_array($element) && !is_object($element) && !is_resource($element)) {
+                if (!is_array($element) && !is_object($element) && !$this->isResource($element)) {
                     continue;
                 }
 
-                if (!is_resource($element)) {
+                if (!$this->isResource($element)) {
                     /** @noinspection SlowArrayOperationsInLoopInspection */
                     $result = array_merge(
                         $result,
@@ -450,11 +459,11 @@ final class Snapshot
             $result[] = $variable;
 
             foreach ((new ObjectReflector)->getProperties($variable) as $value) {
-                if (!is_array($value) && !is_object($value) && !is_resource($value)) {
+                if (!is_array($value) && !is_object($value) && !$this->isResource($value)) {
                     continue;
                 }
 
-                if (!is_resource($value)) {
+                if (!$this->isResource($value)) {
                     /** @noinspection SlowArrayOperationsInLoopInspection */
                     $result = array_merge(
                         $result,

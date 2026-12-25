@@ -9,6 +9,9 @@ All notable changes in `sebastian/global-state` are documented in this file usin
 * `Restorer::restoreGlobalVariables()` did not restore elements with integer keys of super-global arrays
 * `Snapshot` could not be created when a global variable with an integer name, `$GLOBALS[5]` for instance, existed
 * `Restorer::restoreGlobalVariables()` did not restore global variables that were unset after the snapshot was taken
+* `Restorer::restoreGlobalVariables()` did not restore super-global arrays that were unset, or replaced with a value that is not an array, after the snapshot was taken
+* `Snapshot` did not contain user-defined classes and interfaces, nor their static properties, that were declared before an alias for an internal class or interface was created
+* `Snapshot` could not be created when the value of a global variable or static property was a closed resource
 
 ## [9.0.2] - 2026-12-25
 
@@ -37,6 +40,9 @@ All notable changes in `sebastian/global-state` are documented in this file usin
 * `Restorer::restoreGlobalVariables()` did not restore elements with integer keys of super-global arrays
 * `Snapshot` could not be created when a global variable with an integer name, `$GLOBALS[5]` for instance, existed
 * `Restorer::restoreGlobalVariables()` did not restore global variables that were unset after the snapshot was taken
+* `Restorer::restoreGlobalVariables()` did not restore super-global arrays that were unset, or replaced with a value that is not an array, after the snapshot was taken
+* `Snapshot` did not contain user-defined classes and interfaces, nor their static properties, that were declared before an alias for an internal class or interface was created
+* `Snapshot` could not be created when the value of a global variable or static property was a closed resource
 
 ## [8.0.4] - 2026-12-25
 
