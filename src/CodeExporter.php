@@ -15,6 +15,7 @@ use function is_scalar;
 use function serialize;
 use function sprintf;
 use function var_export;
+use ReflectionReference;
 
 final class CodeExporter
 {
@@ -92,7 +93,12 @@ EOT;
     {
         $result = true;
 
-        foreach ($array as $element) {
+        foreach ($array as $key => $element) {
+            // var_export() cannot export an array that contains itself, which is only possible through a reference
+            if (is_array($element) && ReflectionReference::fromArrayElement($array, $key) !== null) {
+                return false;
+            }
+
             if (is_array($element)) {
                 $result = $this->arrayOnlyContainsScalars($element);
             } elseif (!is_scalar($element) && null !== $element) {

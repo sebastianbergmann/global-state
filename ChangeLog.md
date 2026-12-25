@@ -12,6 +12,7 @@ All notable changes in `sebastian/global-state` are documented in this file usin
 * `Restorer::restoreGlobalVariables()` did not restore super-global arrays that were unset, or replaced with a value that is not an array, after the snapshot was taken
 * `Snapshot` did not contain user-defined classes and interfaces, nor their static properties, that were declared before an alias for an internal class or interface was created
 * `Snapshot` could not be created when the value of a global variable or static property was a closed resource
+* `Snapshot` and `CodeExporter` recursed until no memory was left when the value of a global variable or static property was, or contained, an array that contains itself
 
 ## [8.0.4] - 2026-12-25
 
