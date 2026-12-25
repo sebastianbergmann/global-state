@@ -168,6 +168,23 @@ final class SnapshotTest extends TestCase
         $this->assertSame($this->excludeList, $snapshot->excludeList());
     }
 
+    public function testGlobalVariableWithIntegerName(): void
+    {
+        $GLOBALS[5] = 'value';
+        $GLOBALS[6] = 'value';
+
+        $this->excludeList->addGlobalVariable('6');
+
+        try {
+            $snapshot = new Snapshot($this->excludeList, true, false, false, false, false, false, false, false, false);
+        } finally {
+            unset($GLOBALS[5], $GLOBALS[6]);
+        }
+
+        $this->assertArrayHasKey(5, $snapshot->globalVariables());
+        $this->assertArrayNotHasKey(6, $snapshot->globalVariables());
+    }
+
     public function testConstants(): void
     {
         $snapshot = new Snapshot($this->excludeList, false, false, true, false, false, false, false, false, false);
