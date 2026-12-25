@@ -2,6 +2,12 @@
 
 All notable changes in `sebastian/global-state` are documented in this file using the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## [8.0.4] - 2026-MM-DD
+
+### Fixed
+
+* `Restorer::restoreStaticProperties()` reset static properties to their default value when a class that inherits them was loaded after the snapshot was taken
+
 ## [8.0.3] - 2026-06-01
 
 ### Fixed
@@ -134,6 +140,7 @@ All notable changes in `sebastian/global-state` are documented in this file usin
 
 * This component is no longer supported on PHP 7.0 and PHP 7.1
 
+[8.0.4]: https://github.com/sebastianbergmann/global-state/compare/8.0.3...8.0
 [8.0.3]: https://github.com/sebastianbergmann/global-state/compare/8.0.2...8.0.3
 [8.0.2]: https://github.com/sebastianbergmann/global-state/compare/8.0.1...8.0.2
 [8.0.1]: https://github.com/sebastianbergmann/global-state/compare/8.0.0...8.0.1

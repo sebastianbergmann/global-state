@@ -9,13 +9,17 @@
  */
 namespace SebastianBergmann\GlobalState;
 
+use function class_alias;
+use function class_exists;
 use function get_declared_classes;
 use function str_starts_with;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
+use SebastianBergmann\GlobalState\TestFixture\ChildClassLoadedAfterSnapshot;
 use SebastianBergmann\GlobalState\TestFixture\ClassWithPublicStaticProperty;
+use SebastianBergmann\GlobalState\TestFixture\ParentClassWithStaticProperties;
 
 #[CoversClass(Restorer::class)]
 #[UsesClass(ExcludeList::class)]
@@ -83,6 +87,36 @@ final class RestorerTest extends TestCase
         $restorer->restoreStaticProperties($snapshot);
 
         $this->assertSame('original', ClassWithPublicStaticProperty::$property);
+    }
+
+    public function testDoesNotResetStaticPropertyWhenClassThatInheritsItIsLoadedAfterSnapshotWasTaken(): void
+    {
+        $this->assertFalse(class_exists(ChildClassLoadedAfterSnapshot::class, false));
+
+        ParentClassWithStaticProperties::$inherited = 'configured';
+
+        $snapshot = $this->snapshotStaticPropertiesOfFixtures();
+
+        $this->assertTrue(class_exists(ChildClassLoadedAfterSnapshot::class));
+
+        $restorer = new Restorer;
+        $restorer->restoreStaticProperties($snapshot);
+
+        $this->assertSame('configured', ParentClassWithStaticProperties::$inherited);
+    }
+
+    public function testDoesNotResetStaticPropertyWhenAliasForItsClassIsCreatedAfterSnapshotWasTaken(): void
+    {
+        ParentClassWithStaticProperties::$inherited = 'configured';
+
+        $snapshot = $this->snapshotStaticPropertiesOfFixtures();
+
+        class_alias(ParentClassWithStaticProperties::class, 'SebastianBergmann\GlobalState\TestFixture\Alias');
+
+        $restorer = new Restorer;
+        $restorer->restoreStaticProperties($snapshot);
+
+        $this->assertSame('configured', ParentClassWithStaticProperties::$inherited);
     }
 
     private function snapshotStaticPropertiesOfFixtures(): Snapshot
