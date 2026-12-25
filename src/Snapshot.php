@@ -30,6 +30,7 @@ use function serialize;
 use function str_starts_with;
 use function unserialize;
 use ReflectionClass;
+use ReflectionReference;
 use SebastianBergmann\ObjectReflector\ObjectReflector;
 use SebastianBergmann\RecursionContext\Context;
 use Throwable;
@@ -422,9 +423,11 @@ final class Snapshot
     }
 
     /**
+     * @param array<string, true> $processedReferences
+     *
      * @return array<mixed>
      */
-    private function enumerateObjectsAndResources(mixed $variable, Context $processed = new Context): array
+    private function enumerateObjectsAndResources(mixed $variable, Context $processed = new Context, array &$processedReferences = []): array
     {
         $result = [];
 
@@ -440,8 +443,13 @@ final class Snapshot
 
         if (is_array($variable)) {
             /** @phpstan-ignore foreach.nonIterable */
-            foreach ($array as $element) {
+            foreach ($array as $key => $element) {
                 if (!is_array($element) && !is_object($element) && !$this->isResource($element)) {
+                    continue;
+                }
+
+                /** @phpstan-ignore argument.type */
+                if (is_array($element) && $this->isProcessedReference($array, $key, $processedReferences)) {
                     continue;
                 }
 
@@ -449,7 +457,7 @@ final class Snapshot
                     /** @noinspection SlowArrayOperationsInLoopInspection */
                     $result = array_merge(
                         $result,
-                        $this->enumerateObjectsAndResources($element, $processed),
+                        $this->enumerateObjectsAndResources($element, $processed, $processedReferences),
                     );
                 } else {
                     $result[] = $element;
@@ -467,7 +475,7 @@ final class Snapshot
                     /** @noinspection SlowArrayOperationsInLoopInspection */
                     $result = array_merge(
                         $result,
-                        $this->enumerateObjectsAndResources($value, $processed),
+                        $this->enumerateObjectsAndResources($value, $processed, $processedReferences),
                     );
                 } else {
                     $result[] = $value;
@@ -476,5 +484,30 @@ final class Snapshot
         }
 
         return $result;
+    }
+
+    /**
+     * An array can only contain itself through a reference.
+     *
+     * @param array<mixed>        $array
+     * @param array<string, true> $processedReferences
+     */
+    private function isProcessedReference(array $array, int|string $key, array &$processedReferences): bool
+    {
+        $reference = ReflectionReference::fromArrayElement($array, $key);
+
+        if ($reference === null) {
+            return false;
+        }
+
+        $id = $reference->getId();
+
+        if (isset($processedReferences[$id])) {
+            return true;
+        }
+
+        $processedReferences[$id] = true;
+
+        return false;
     }
 }

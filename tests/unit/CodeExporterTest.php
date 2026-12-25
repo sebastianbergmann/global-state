@@ -47,6 +47,25 @@ EOT;
         $this->assertSame($expected, $exporter->globalVariables($snapshot));
     }
 
+    public function testCanExportGlobalVariableWithArrayThatContainsItselfToCode(): void
+    {
+        $array         = ['key' => 'value'];
+        $array['self'] = &$array;
+
+        $this->cleanGlobals();
+        $GLOBALS['foo'] = $array;
+
+        $snapshot = new Snapshot(null, true, false, false, false, false, false, false, false, false);
+        $exporter = new CodeExporter;
+
+        unset($GLOBALS['foo']);
+
+        $this->assertStringContainsString(
+            '$GLOBALS[\'foo\'] = unserialize(\'a:2:{s:3:"key";s:5:"value";s:4:"self";a:2:{s:3:"key";s:5:"value";s:4:"self";R:3;}}\');',
+            $exporter->globalVariables($snapshot),
+        );
+    }
+
     public function testCanExportIniSettingsToCode(): void
     {
         $iniSettingName = 'display_errors';

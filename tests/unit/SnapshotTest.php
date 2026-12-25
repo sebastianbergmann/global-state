@@ -216,6 +216,51 @@ final class SnapshotTest extends TestCase
         $this->assertArrayNotHasKey('objectWithClosedResource', $snapshot->globalVariables());
     }
 
+    public function testGlobalVariableWithArrayThatContainsItselfIsIncluded(): void
+    {
+        $array         = ['key' => 'value'];
+        $array['self'] = &$array;
+
+        $GLOBALS['arrayThatContainsItself'] = $array;
+
+        try {
+            $snapshot = new Snapshot($this->excludeList, true, false, false, false, false, false, false, false, false);
+        } finally {
+            unset($GLOBALS['arrayThatContainsItself']);
+        }
+
+        $this->assertArrayHasKey('arrayThatContainsItself', $snapshot->globalVariables());
+
+        $copy = $snapshot->globalVariables()['arrayThatContainsItself'];
+
+        $this->assertIsArray($copy);
+        $this->assertSame('value', $copy['key']);
+        $this->assertIsArray($copy['self']);
+        $this->assertIsArray($copy['self']['self']);
+        $this->assertSame('value', $copy['self']['self']['key']);
+    }
+
+    public function testGlobalVariableWithArrayThatContainsItselfAndClosureIsNotIncluded(): void
+    {
+        $array = [
+            'closure' => static function (): void
+            {
+            },
+        ];
+
+        $array['self'] = &$array;
+
+        $GLOBALS['arrayThatContainsItselfAndClosure'] = $array;
+
+        try {
+            $snapshot = new Snapshot($this->excludeList, true, false, false, false, false, false, false, false, false);
+        } finally {
+            unset($GLOBALS['arrayThatContainsItselfAndClosure']);
+        }
+
+        $this->assertArrayNotHasKey('arrayThatContainsItselfAndClosure', $snapshot->globalVariables());
+    }
+
     public function testConstants(): void
     {
         $snapshot = new Snapshot($this->excludeList, false, false, true, false, false, false, false, false, false);
