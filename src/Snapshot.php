@@ -324,6 +324,14 @@ final class Snapshot
 
             foreach ($class->getProperties() as $property) {
                 if ($property->isStatic()) {
+                    $declaringClass = $property->getDeclaringClass();
+
+                    // An inherited static property is processed for the class that declares it,
+                    // unless that class is an internal class: these are not part of the snapshot
+                    if ($declaringClass->isUserDefined() && $declaringClass->getName() !== $className) {
+                        continue;
+                    }
+
                     $name = $property->getName();
 
                     if ($this->excludeList->isStaticPropertyExcluded($className, $name)) {

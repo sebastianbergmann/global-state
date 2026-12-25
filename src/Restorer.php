@@ -72,13 +72,18 @@ final class Restorer
                     continue;
                 }
 
+                // An inherited static property shares its storage with the class that declares it
+                if ($property->getDeclaringClass()->getName() !== $className) {
+                    continue;
+                }
+
                 $name = $property->getName();
 
                 if ($snapshot->excludeList()->isStaticPropertyExcluded($className, $name)) {
                     continue;
                 }
 
-                if (!isset($defaults[$name])) {
+                if (!array_key_exists($name, $defaults)) {
                     continue;
                 }
 

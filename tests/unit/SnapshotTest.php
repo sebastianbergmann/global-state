@@ -15,8 +15,10 @@ use Countable;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
+use SebastianBergmann\GlobalState\TestFixture\ChildClassWithStaticProperties;
 use SebastianBergmann\GlobalState\TestFixture\ExcludedClass;
 use SebastianBergmann\GlobalState\TestFixture\ExcludedInterface;
+use SebastianBergmann\GlobalState\TestFixture\ParentClassWithStaticProperties;
 use SebastianBergmann\GlobalState\TestFixture\SnapshotClass;
 use SebastianBergmann\GlobalState\TestFixture\SnapshotClassTyped;
 use SebastianBergmann\GlobalState\TestFixture\SnapshotTrait;
@@ -89,6 +91,36 @@ final class SnapshotTest extends TestCase
         ];
 
         $this->assertEquals($expected, $snapshot->staticProperties());
+    }
+
+    public function testInheritedStaticPropertiesAreOnlyIncludedForClassThatDeclaresThem(): void
+    {
+        ChildClassWithStaticProperties::$inherited = 'configured';
+
+        $snapshot         = new Snapshot($this->excludeList, false, true, false, false, false, false, false, false, false);
+        $staticProperties = $snapshot->staticProperties();
+
+        $this->assertArrayHasKey(ParentClassWithStaticProperties::class, $staticProperties);
+        $this->assertArrayHasKey(ChildClassWithStaticProperties::class, $staticProperties);
+        $this->assertSame(['inherited' => 'configured', 'redeclared' => 'parent'], $staticProperties[ParentClassWithStaticProperties::class]);
+        $this->assertSame(['redeclared' => 'child'], $staticProperties[ChildClassWithStaticProperties::class]);
+    }
+
+    public function testInheritedStaticPropertiesAreNotIncludedWhenClassThatDeclaresThemIsExcluded(): void
+    {
+        ChildClassWithStaticProperties::$inherited = 'configured';
+
+        $this->excludeAllLoadedClassesExceptClass(ChildClassWithStaticProperties::class);
+
+        $snapshot = new Snapshot($this->excludeList, false, true, false, false, false, false, false, false, false);
+
+        $expected = [
+            ChildClassWithStaticProperties::class => [
+                'redeclared' => 'child',
+            ],
+        ];
+
+        $this->assertSame($expected, $snapshot->staticProperties());
     }
 
     public function testConstructorExcludesAspectsWhenTheyShouldNotBeIncluded(): void

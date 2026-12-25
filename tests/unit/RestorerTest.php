@@ -9,11 +9,19 @@
  */
 namespace SebastianBergmann\GlobalState;
 
+use function class_alias;
+use function class_exists;
+use function get_declared_classes;
+use function str_starts_with;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
+use SebastianBergmann\GlobalState\TestFixture\ChildClassLoadedAfterSnapshot;
+use SebastianBergmann\GlobalState\TestFixture\ClassLoadedAfterSnapshot;
+use SebastianBergmann\GlobalState\TestFixture\ClassWithoutDefaultValueLoadedAfterSnapshot;
 use SebastianBergmann\GlobalState\TestFixture\ClassWithPublicStaticProperty;
+use SebastianBergmann\GlobalState\TestFixture\ParentClassWithStaticProperties;
 
 #[CoversClass(Restorer::class)]
 #[UsesClass(ExcludeList::class)]
@@ -73,7 +81,7 @@ final class RestorerTest extends TestCase
     {
         ClassWithPublicStaticProperty::$property = 'original';
 
-        $snapshot = new Snapshot(null, false, true, false, false, false, false, false, false, false);
+        $snapshot = $this->snapshotStaticPropertiesOfFixtures();
 
         ClassWithPublicStaticProperty::$property = 'changed';
 
@@ -81,5 +89,78 @@ final class RestorerTest extends TestCase
         $restorer->restoreStaticProperties($snapshot);
 
         $this->assertSame('original', ClassWithPublicStaticProperty::$property);
+    }
+
+    public function testDoesNotResetStaticPropertyWhenClassThatInheritsItIsLoadedAfterSnapshotWasTaken(): void
+    {
+        $this->assertFalse(class_exists(ChildClassLoadedAfterSnapshot::class, false));
+
+        ParentClassWithStaticProperties::$inherited = 'configured';
+
+        $snapshot = $this->snapshotStaticPropertiesOfFixtures();
+
+        $this->assertTrue(class_exists(ChildClassLoadedAfterSnapshot::class));
+
+        $restorer = new Restorer;
+        $restorer->restoreStaticProperties($snapshot);
+
+        $this->assertSame('configured', ParentClassWithStaticProperties::$inherited);
+    }
+
+    public function testDoesNotResetStaticPropertyWhenAliasForItsClassIsCreatedAfterSnapshotWasTaken(): void
+    {
+        ParentClassWithStaticProperties::$inherited = 'configured';
+
+        $snapshot = $this->snapshotStaticPropertiesOfFixtures();
+
+        class_alias(ParentClassWithStaticProperties::class, 'SebastianBergmann\GlobalState\TestFixture\Alias');
+
+        $restorer = new Restorer;
+        $restorer->restoreStaticProperties($snapshot);
+
+        $this->assertSame('configured', ParentClassWithStaticProperties::$inherited);
+    }
+
+    public function testResetsStaticPropertiesOfClassThatIsLoadedAfterSnapshotWasTaken(): void
+    {
+        $this->assertFalse(class_exists(ClassLoadedAfterSnapshot::class, false));
+
+        $snapshot = $this->snapshotStaticPropertiesOfFixtures();
+
+        ClassLoadedAfterSnapshot::$string   = 'changed';
+        ClassLoadedAfterSnapshot::$nullable = 'changed';
+
+        $restorer = new Restorer;
+        $restorer->restoreStaticProperties($snapshot);
+
+        $this->assertSame('default', ClassLoadedAfterSnapshot::$string);
+        $this->assertNull(ClassLoadedAfterSnapshot::$nullable);
+    }
+
+    public function testDoesNotResetStaticPropertyWithoutDefaultValueOfClassThatIsLoadedAfterSnapshotWasTaken(): void
+    {
+        $this->assertFalse(class_exists(ClassWithoutDefaultValueLoadedAfterSnapshot::class, false));
+
+        $snapshot = $this->snapshotStaticPropertiesOfFixtures();
+
+        ClassWithoutDefaultValueLoadedAfterSnapshot::$property = 'changed';
+
+        $restorer = new Restorer;
+        $restorer->restoreStaticProperties($snapshot);
+
+        $this->assertSame('changed', ClassWithoutDefaultValueLoadedAfterSnapshot::$property);
+    }
+
+    private function snapshotStaticPropertiesOfFixtures(): Snapshot
+    {
+        $excludeList = new ExcludeList;
+
+        foreach (get_declared_classes() as $className) {
+            if (!str_starts_with($className, 'SebastianBergmann\GlobalState\TestFixture\\')) {
+                $excludeList->addClass($className);
+            }
+        }
+
+        return new Snapshot($excludeList, false, true, false, false, false, false, false, false, false);
     }
 }
