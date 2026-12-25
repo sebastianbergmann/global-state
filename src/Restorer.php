@@ -32,7 +32,7 @@ final class Restorer
 
         $globalVariables = $snapshot->globalVariables();
 
-        foreach (array_keys($GLOBALS) as $key) {
+        foreach (array_keys($GLOBALS + $globalVariables) as $key) {
             if ($key !== 'GLOBALS' &&
                 !in_array($key, $superGlobalArrays, true) &&
                 !$snapshot->excludeList()->isGlobalVariableExcluded((string) $key)) {

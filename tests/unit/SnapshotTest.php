@@ -21,6 +21,7 @@ use SebastianBergmann\GlobalState\TestFixture\ExcludedInterface;
 use SebastianBergmann\GlobalState\TestFixture\ParentClassWithStaticProperties;
 use SebastianBergmann\GlobalState\TestFixture\SnapshotClass;
 use SebastianBergmann\GlobalState\TestFixture\SnapshotClassTyped;
+use SebastianBergmann\GlobalState\TestFixture\SnapshotClassTypedNotInitialised;
 use SebastianBergmann\GlobalState\TestFixture\SnapshotTrait;
 use stdClass;
 
@@ -60,14 +61,14 @@ final class SnapshotTest extends TestCase
          *
          * @phpstan-ignore new.resultUnused
          */
-        new SnapshotClassTyped;
+        new SnapshotClassTypedNotInitialised;
 
-        $this->excludeAllLoadedClassesExceptClass(SnapshotClassTyped::class);
+        $this->excludeAllLoadedClassesExceptClass(SnapshotClassTypedNotInitialised::class);
 
         $snapshot = new Snapshot($this->excludeList, false, true, false, false, false, false, false, false, false);
 
         $expected = [
-            SnapshotClassTyped::class => [
+            SnapshotClassTypedNotInitialised::class => [
                 'bool' => true,
             ],
         ];

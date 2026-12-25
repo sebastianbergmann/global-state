@@ -77,6 +77,24 @@ final class RestorerTest extends TestCase
         $this->assertEquals(0, $_GET['varGet']);
     }
 
+    public function testRestoresGlobalVariableThatWasUnsetAfterSnapshotWasTaken(): void
+    {
+        $GLOBALS['variable'] = 'original';
+
+        $snapshot = new Snapshot(null, true, false, false, false, false, false, false, false, false);
+
+        unset($GLOBALS['variable']);
+
+        $restorer = new Restorer;
+        $restorer->restoreGlobalVariables($snapshot);
+
+        $restored = $GLOBALS['variable'] ?? null;
+
+        unset($GLOBALS['variable']);
+
+        $this->assertSame('original', $restored);
+    }
+
     public function testRestoresSuperGlobalArrayWithIntegerKeys(): void
     {
         $_POST = [5 => 'original', 6 => 'removed'];
