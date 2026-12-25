@@ -9,6 +9,7 @@
  */
 namespace SebastianBergmann\GlobalState;
 
+use function array_any;
 use function in_array;
 use function str_starts_with;
 use ReflectionClass;
@@ -113,24 +114,18 @@ final class ExcludeList
             return true;
         }
 
-        foreach ($this->classNamePrefixes as $prefix) {
-            if (str_starts_with($className, $prefix)) {
-                return true;
-            }
+        if (array_any($this->classNamePrefixes, static fn (string $prefix): bool => str_starts_with($className, $prefix))) {
+            return true;
         }
 
         $class = new ReflectionClass($className);
 
-        foreach ($this->parentClasses as $type) {
-            if ($class->isSubclassOf($type)) {
-                return true;
-            }
+        if (array_any($this->parentClasses, static fn (string $type): bool => $class->isSubclassOf($type))) {
+            return true;
         }
 
-        foreach ($this->interfaces as $type) {
-            if ($class->implementsInterface($type)) {
-                return true;
-            }
+        if (array_any($this->interfaces, static fn (string $type): bool => $class->implementsInterface($type))) {
+            return true;
         }
 
         return isset($this->staticProperties[$className][$propertyName]);

@@ -23,23 +23,27 @@ final class Restorer
 {
     public function restoreGlobalVariables(Snapshot $snapshot): void
     {
-        foreach ($snapshot->superGlobalVariables() as $superGlobalArray => $variables) {
-            $GLOBALS[$superGlobalArray] = $variables;
-        }
+        $this->restoreSuperGlobalArrays($snapshot);
 
-        $superGlobalArrays = $snapshot->superGlobalArrays();
-        $globalVariables   = $snapshot->globalVariables();
+        $globalVariables = $snapshot->globalVariables();
+        $ignored         = ['GLOBALS', ...$snapshot->superGlobalArrays()];
 
         foreach (array_keys($GLOBALS + $globalVariables) as $key) {
-            if ($key !== 'GLOBALS' &&
-                !in_array($key, $superGlobalArrays, true) &&
-                !$snapshot->excludeList()->isGlobalVariableExcluded((string) $key)) {
-                if (array_key_exists($key, $globalVariables)) {
-                    $GLOBALS[$key] = $globalVariables[$key];
-                } else {
-                    unset($GLOBALS[$key]);
-                }
+            if (in_array($key, $ignored, true)) {
+                continue;
             }
+
+            if ($snapshot->excludeList()->isGlobalVariableExcluded((string) $key)) {
+                continue;
+            }
+
+            if (!array_key_exists($key, $globalVariables)) {
+                unset($GLOBALS[$key]);
+
+                continue;
+            }
+
+            $GLOBALS[$key] = $globalVariables[$key];
         }
     }
 
@@ -61,31 +65,42 @@ final class Restorer
         }
 
         foreach ($newClasses as $className) {
-            $class    = new ReflectionClass($className);
-            $defaults = $class->getDefaultProperties();
+            $this->resetStaticProperties($className, $snapshot->excludeList());
+        }
+    }
 
-            foreach ($class->getProperties() as $property) {
-                if (!$property->isStatic()) {
-                    continue;
-                }
+    private function restoreSuperGlobalArrays(Snapshot $snapshot): void
+    {
+        foreach ($snapshot->superGlobalVariables() as $superGlobalArray => $variables) {
+            $GLOBALS[$superGlobalArray] = $variables;
+        }
+    }
 
-                // An inherited static property shares its storage with the class that declares it
-                if ($property->getDeclaringClass()->getName() !== $className) {
-                    continue;
-                }
+    /**
+     * @param class-string $className
+     */
+    private function resetStaticProperties(string $className, ExcludeList $excludeList): void
+    {
+        $class    = new ReflectionClass($className);
+        $defaults = $class->getDefaultProperties();
 
-                $name = $property->getName();
-
-                if ($snapshot->excludeList()->isStaticPropertyExcluded($className, $name)) {
-                    continue;
-                }
-
-                if (!array_key_exists($name, $defaults)) {
-                    continue;
-                }
-
-                $property->setValue(null, $defaults[$name]);
+        foreach ($class->getProperties(ReflectionProperty::IS_STATIC) as $property) {
+            // An inherited static property shares its storage with the class that declares it
+            if ($property->getDeclaringClass()->getName() !== $className) {
+                continue;
             }
+
+            $name = $property->getName();
+
+            if ($excludeList->isStaticPropertyExcluded($className, $name)) {
+                continue;
+            }
+
+            if (!array_key_exists($name, $defaults)) {
+                continue;
+            }
+
+            $property->setValue(null, $defaults[$name]);
         }
     }
 }
