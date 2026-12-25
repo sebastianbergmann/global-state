@@ -95,6 +95,29 @@ final class RestorerTest extends TestCase
         $this->assertSame('original', $restored);
     }
 
+    public function testRestoresSuperGlobalArraysThatWereUnsetOrReplacedAfterSnapshotWasTaken(): void
+    {
+        $_COOKIE = ['key' => 'original'];
+        $_POST   = ['key' => 'original'];
+
+        $snapshot = new Snapshot(null, true, false, false, false, false, false, false, false, false);
+
+        unset($_COOKIE);
+        $_POST = 'not an array';
+
+        $restorer = new Restorer;
+        $restorer->restoreGlobalVariables($snapshot);
+
+        $restoredCookie = $GLOBALS['_COOKIE'] ?? null;
+        $restoredPost   = $GLOBALS['_POST'] ?? null;
+
+        $_COOKIE = [];
+        $_POST   = [];
+
+        $this->assertSame(['key' => 'original'], $restoredCookie);
+        $this->assertSame(['key' => 'original'], $restoredPost);
+    }
+
     public function testRestoresSuperGlobalArrayWithIntegerKeys(): void
     {
         $_POST = [5 => 'original', 6 => 'removed'];

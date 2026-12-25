@@ -15,7 +15,6 @@ use function array_keys;
 use function assert;
 use function class_exists;
 use function in_array;
-use function is_array;
 use function property_exists;
 use ReflectionClass;
 use ReflectionProperty;
@@ -24,13 +23,12 @@ final class Restorer
 {
     public function restoreGlobalVariables(Snapshot $snapshot): void
     {
-        $superGlobalArrays = $snapshot->superGlobalArrays();
-
-        foreach ($superGlobalArrays as $superGlobalArray) {
-            $this->restoreSuperGlobalArray($snapshot, $superGlobalArray);
+        foreach ($snapshot->superGlobalVariables() as $superGlobalArray => $variables) {
+            $GLOBALS[$superGlobalArray] = $variables;
         }
 
-        $globalVariables = $snapshot->globalVariables();
+        $superGlobalArrays = $snapshot->superGlobalArrays();
+        $globalVariables   = $snapshot->globalVariables();
 
         foreach (array_keys($GLOBALS + $globalVariables) as $key) {
             if ($key !== 'GLOBALS' &&
@@ -87,29 +85,6 @@ final class Restorer
                 }
 
                 $property->setValue(null, $defaults[$name]);
-            }
-        }
-    }
-
-    private function restoreSuperGlobalArray(Snapshot $snapshot, string $superGlobalArray): void
-    {
-        $superGlobalVariables = $snapshot->superGlobalVariables();
-
-        if (isset($GLOBALS[$superGlobalArray], $superGlobalVariables[$superGlobalArray]) &&
-            is_array($GLOBALS[$superGlobalArray])) {
-            // array_merge() must not be used here because it renumbers integer keys
-            $keys = array_keys(
-                $GLOBALS[$superGlobalArray] + $superGlobalVariables[$superGlobalArray],
-            );
-
-            foreach ($keys as $key) {
-                assert(isset($GLOBALS[$superGlobalArray]) && is_array($GLOBALS[$superGlobalArray]));
-
-                if (array_key_exists($key, $superGlobalVariables[$superGlobalArray])) {
-                    $GLOBALS[$superGlobalArray][$key] = $superGlobalVariables[$superGlobalArray][$key];
-                } else {
-                    unset($GLOBALS[$superGlobalArray][$key]);
-                }
             }
         }
     }
