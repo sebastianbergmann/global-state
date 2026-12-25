@@ -295,7 +295,7 @@ final class Snapshot
         foreach (array_keys($GLOBALS) as $key) {
             if ($key !== 'GLOBALS' &&
                 !in_array($key, $superGlobalArrays, true) &&
-                !$this->excludeList->isGlobalVariableExcluded($key) &&
+                !$this->excludeList->isGlobalVariableExcluded((string) $key) &&
                 $this->canBeSerialized($GLOBALS[$key])
             ) {
                 /* @phpstan-ignore assign.propertyType */
