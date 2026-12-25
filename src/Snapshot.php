@@ -20,13 +20,14 @@ use function get_declared_traits;
 use function get_defined_constants;
 use function get_defined_functions;
 use function get_included_files;
+use function gettype;
 use function in_array;
 use function ini_get_all;
 use function is_array;
 use function is_object;
-use function is_resource;
 use function is_scalar;
 use function serialize;
+use function str_starts_with;
 use function unserialize;
 use ReflectionClass;
 use SebastianBergmann\ObjectReflector\ObjectReflector;
@@ -385,12 +386,12 @@ final class Snapshot
             return true;
         }
 
-        if (is_resource($variable)) {
+        if ($this->isResource($variable)) {
             return false;
         }
 
         foreach ($this->enumerateObjectsAndResources($variable) as $value) {
-            if (is_resource($value)) {
+            if ($this->isResource($value)) {
                 return false;
             }
 
@@ -413,6 +414,14 @@ final class Snapshot
     }
 
     /**
+     * is_resource() returns false for a resource that was closed.
+     */
+    private function isResource(mixed $variable): bool
+    {
+        return str_starts_with(gettype($variable), 'resource');
+    }
+
+    /**
      * @return array<mixed>
      */
     private function enumerateObjectsAndResources(mixed $variable, Context $processed = new Context): array
@@ -432,11 +441,11 @@ final class Snapshot
         if (is_array($variable)) {
             /** @phpstan-ignore foreach.nonIterable */
             foreach ($array as $element) {
-                if (!is_array($element) && !is_object($element) && !is_resource($element)) {
+                if (!is_array($element) && !is_object($element) && !$this->isResource($element)) {
                     continue;
                 }
 
-                if (!is_resource($element)) {
+                if (!$this->isResource($element)) {
                     /** @noinspection SlowArrayOperationsInLoopInspection */
                     $result = array_merge(
                         $result,
@@ -450,11 +459,11 @@ final class Snapshot
             $result[] = $variable;
 
             foreach ((new ObjectReflector)->getProperties($variable) as $value) {
-                if (!is_array($value) && !is_object($value) && !is_resource($value)) {
+                if (!is_array($value) && !is_object($value) && !$this->isResource($value)) {
                     continue;
                 }
 
-                if (!is_resource($value)) {
+                if (!$this->isResource($value)) {
                     /** @noinspection SlowArrayOperationsInLoopInspection */
                     $result = array_merge(
                         $result,

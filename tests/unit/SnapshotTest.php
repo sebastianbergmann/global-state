@@ -10,6 +10,8 @@
 namespace SebastianBergmann\GlobalState;
 
 use function class_alias;
+use function fclose;
+use function fopen;
 use function get_declared_classes;
 use function spl_autoload_call;
 use ArrayObject;
@@ -186,6 +188,32 @@ final class SnapshotTest extends TestCase
 
         $this->assertArrayHasKey(5, $snapshot->globalVariables());
         $this->assertArrayNotHasKey(6, $snapshot->globalVariables());
+    }
+
+    public function testGlobalVariablesWithClosedResourcesAreNotIncluded(): void
+    {
+        $resource = fopen('php://memory', 'r');
+
+        $this->assertIsResource($resource);
+
+        fclose($resource);
+
+        $object           = new stdClass;
+        $object->property = $resource;
+
+        $GLOBALS['closedResource']           = $resource;
+        $GLOBALS['arrayWithClosedResource']  = [$resource];
+        $GLOBALS['objectWithClosedResource'] = $object;
+
+        try {
+            $snapshot = new Snapshot($this->excludeList, true, false, false, false, false, false, false, false, false);
+        } finally {
+            unset($GLOBALS['closedResource'], $GLOBALS['arrayWithClosedResource'], $GLOBALS['objectWithClosedResource']);
+        }
+
+        $this->assertArrayNotHasKey('closedResource', $snapshot->globalVariables());
+        $this->assertArrayNotHasKey('arrayWithClosedResource', $snapshot->globalVariables());
+        $this->assertArrayNotHasKey('objectWithClosedResource', $snapshot->globalVariables());
     }
 
     public function testConstants(): void
