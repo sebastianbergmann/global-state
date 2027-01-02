@@ -2,6 +2,12 @@
 
 All notable changes in `sebastian/global-state` are documented in this file using the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## [10.0.0] - 2027-02-05
+
+### Removed
+
+* This component is no longer supported on PHP 8.4
+
 ## [9.0.3] - 2026-12-25
 
 ### Fixed
@@ -186,6 +192,7 @@ All notable changes in `sebastian/global-state` are documented in this file usin
 
 * This component is no longer supported on PHP 7.0 and PHP 7.1
 
+[10.0.0]: https://github.com/sebastianbergmann/global-state/compare/9.0...main
 [9.0.3]: https://github.com/sebastianbergmann/global-state/compare/9.0.2...9.0.3
 [9.0.2]: https://github.com/sebastianbergmann/global-state/compare/9.0.1...9.0.2
 [9.0.1]: https://github.com/sebastianbergmann/global-state/compare/9.0.0...9.0.1
