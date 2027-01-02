@@ -361,7 +361,7 @@ final class Snapshot
     {
         $result = [];
 
-        foreach ((new ReflectionClass($className))->getProperties(ReflectionProperty::IS_STATIC) as $property) {
+        foreach (new ReflectionClass($className)->getProperties(ReflectionProperty::IS_STATIC) as $property) {
             if ($this->isInheritedFromUserDefinedClass($property, $className)) {
                 continue;
             }
@@ -417,7 +417,7 @@ final class Snapshot
                 return false;
             }
 
-            if ((new ReflectionClass($value))->isAnonymous()) {
+            if (new ReflectionClass($value)->isAnonymous()) {
                 return false;
             }
 
