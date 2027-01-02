@@ -281,7 +281,7 @@ final class Snapshot
         return array_values(
             array_filter(
                 $names,
-                static fn (string $name): bool => (new ReflectionClass($name))->isUserDefined(),
+                static fn (string $name): bool => new ReflectionClass($name)->isUserDefined(),
             ),
         );
     }
